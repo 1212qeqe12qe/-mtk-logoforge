@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.img
+*.bin
+testkit/
+preview/
+_local_assets/
+debug.log
+console-ramoops*
+Screenshot_*
+.screenshots/
