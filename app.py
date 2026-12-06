@@ -1,4 +1,4 @@
-"""MTK logo 图形化替换工具（Tkinter + Pillow）。
+"""LogoForge（开屏锻造）图形化替换工具（Tkinter + Pillow）。
 
 运行：py -3.11 app.py
 """
@@ -36,6 +36,9 @@ class App(tk.Tk):
         self.free_space = tk.BooleanVar(value=False)
         self.relayout = tk.BooleanVar(value=False)
         self.total_mb = tk.StringVar(value="1")
+        self.manual_res = tk.BooleanVar(value=False)
+        self.res_w = tk.StringVar(value="1272")
+        self.res_h = tk.StringVar(value="2800")
 
         self._build_style()
         self._build_ui()
@@ -75,6 +78,16 @@ class App(tk.Tk):
         ttk.Label(opts2, text="logo 段总大小 MB:").pack(side="left")
         ttk.Entry(opts2, textvariable=self.total_mb, width=6).pack(side="left", padx=(4, 12))
         ttk.Label(opts2, text="仅支持单图；刷入必须用 fastboot，先在 b 槽验证").pack(side="left")
+
+        opts3 = ttk.Frame(self, padding=(10, 0, 10, 6))
+        opts3.pack(fill="x")
+        ttk.Checkbutton(opts3, text="手动分辨率（未知机型）",
+                        variable=self.manual_res).pack(side="left", padx=(0, 8))
+        ttk.Label(opts3, text="宽").pack(side="left")
+        ttk.Entry(opts3, textvariable=self.res_w, width=6).pack(side="left", padx=(4, 2))
+        ttk.Label(opts3, text="高").pack(side="left")
+        ttk.Entry(opts3, textvariable=self.res_h, width=6).pack(side="left", padx=(4, 12))
+        ttk.Label(opts3, text="默认 1272x2800；改完需重新打开镜像").pack(side="left")
 
         main = ttk.PanedWindow(self, orient="horizontal")
         main.pack(fill="both", expand=True, padx=10, pady=(0, 6))
@@ -157,9 +170,26 @@ class App(tk.Tk):
         if path:
             self.load_path(path)
 
+    def _screen_size(self):
+        if not self.manual_res.get():
+            return None
+        try:
+            w = int(self.res_w.get())
+            h = int(self.res_h.get())
+        except ValueError:
+            raise ValueError("手动分辨率需要填写正整数宽/高，例如 1240 和 2772")
+        if w <= 0 or h <= 0:
+            raise ValueError("宽/高必须是正整数")
+        return (w, h)
+
     def load_path(self, path: str) -> None:
         try:
-            doc = self._busy(LogoDocument.open, path)
+            screen_size = self._screen_size()
+        except ValueError as exc:
+            messagebox.showerror("分辨率", str(exc))
+            return
+        try:
+            doc = self._busy(LogoDocument.open, path, screen_size)
         except Exception as exc:
             messagebox.showerror("打开失败", str(exc))
             return
@@ -414,7 +444,7 @@ class App(tk.Tk):
         if not out:
             return
         try:
-            files = self._busy(build_test_kit, self.doc.data, out)
+            files = self._busy(build_test_kit, self.doc.data, out, self.doc.screen_size)
         except Exception as exc:
             messagebox.showerror("生成失败", str(exc))
             return
@@ -476,6 +506,12 @@ HELP_TEXT = """【已确认的格式】
 
 已实测：logo1 三张 1272x2800；logo2 含 1272x2800、1080x2412、
 54x74 电量切片、42x42 小块；logo1[0] 可用预算只有约 27640 字节。
+
+其他分辨率：
+  工具内置 1272x2800、1080x2412、54x74、42x42；未知长度不再自动猜宽度。
+  GUI 勾选“手动分辨率”并填写宽/高后重新打开镜像；
+  CLI 使用 --resolution 1240x2772。
+  手动分辨率只匹配“宽*高*4”的完整帧，小切片仍走已知表。
 
 【证书结论】
 

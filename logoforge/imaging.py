@@ -26,25 +26,35 @@ class ImageCodecError(ValueError):
     pass
 
 
-def dims_for_raw(raw_len: int) -> Tuple[int, int]:
+def dims_for_raw(raw_len: int,
+                 screen_size: Optional[Tuple[int, int]] = None) -> Tuple[int, int]:
+    """根据解压后字节数推断分辨率。
+
+    screen_size 是用户为未知机型手动指定的屏幕宽高；只有长度完全匹配时才采用。
+    已知机型走 KNOWN_DIMS；其余情况直接报错，不再按宽度猜，避免把
+    1240x2772 之类的帧误判成 720x4774。
+    """
+    if screen_size and raw_len == screen_size[0] * screen_size[1] * 4:
+        return screen_size
     if raw_len in KNOWN_DIMS:
         return KNOWN_DIMS[raw_len]
     if raw_len % 4:
         raise ImageCodecError(f"原始数据长度 {raw_len} 不是 4 的倍数，不是 BGRA8888")
-    pixels = raw_len // 4
-    # 兜底：按常见竖屏比例猜测
-    for w in (1272, 1080, 720, 540):
-        if pixels % w == 0:
-            return w, pixels // w
-    raise ImageCodecError(f"无法推断分辨率（原始长度 {raw_len}），不是已知的 logo 图")
+    raise ImageCodecError(
+        f"无法推断分辨率（原始长度 {raw_len}，{raw_len // 4} 像素）。"
+        f"如果这是未知机型，请在打开镜像时手动填写屏幕宽/高"
+        f"（例如 1240x2772）；CLI 使用 --resolution 1240x2772。"
+    )
 
 
-def decode_stream(stream: bytes) -> Tuple[Image.Image, Tuple[int, int], bytes]:
+def decode_stream(stream: bytes,
+                  screen_size: Optional[Tuple[int, int]] = None
+                  ) -> Tuple[Image.Image, Tuple[int, int], bytes]:
     try:
         raw = zlib.decompress(stream)
     except zlib.error as exc:
         raise ImageCodecError(f"zlib 解压失败: {exc}") from exc
-    w, h = dims_for_raw(len(raw))
+    w, h = dims_for_raw(len(raw), screen_size)
     img = Image.frombytes("RGBA", (w, h), raw, "raw", "BGRA")
     return img, (w, h), raw
 

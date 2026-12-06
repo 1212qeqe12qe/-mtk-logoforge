@@ -13,7 +13,7 @@ from __future__ import annotations
 import struct
 import zlib
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .imaging import dims_for_raw
 
@@ -36,16 +36,19 @@ class ImageEntry:
 
 class LogoPayload:
     def __init__(self, count: int, total: int, data_offset: int,
-                 offsets: List[int], streams: List[bytes], raw: bytes):
+                 offsets: List[int], streams: List[bytes], raw: bytes,
+                 screen_size: Optional[Tuple[int, int]] = None):
         self.count = count
         self.total = total
         self.data_offset = data_offset
         self.offsets = offsets
         self.streams = streams
         self.raw = raw
+        self.screen_size = screen_size
 
     @classmethod
-    def parse(cls, payload: bytes) -> "LogoPayload":
+    def parse(cls, payload: bytes,
+              screen_size: Optional[Tuple[int, int]] = None) -> "LogoPayload":
         if len(payload) < 12:
             raise PayloadError("payload 太短")
         count, total, data_offset = struct.unpack_from("<III", payload, 0)
@@ -63,7 +66,7 @@ class LogoPayload:
             if s < data_offset or e > total or e <= s:
                 raise PayloadError(f"第 {i} 张图区间非法: {s:#x}-{e:#x}")
         streams = [payload[s:e] for s, e in zip(starts, ends)]
-        return cls(count, total, data_offset, offsets, streams, payload)
+        return cls(count, total, data_offset, offsets, streams, payload, screen_size)
 
     def entries(self) -> List[ImageEntry]:
         starts = [self.data_offset] + self.offsets
@@ -77,7 +80,7 @@ class LogoPayload:
             raw = zlib.decompress(self.streams[index])
         except zlib.error as exc:
             raise PayloadError(f"第 {index} 张图解压失败: {exc}") from exc
-        return raw, dims_for_raw(len(raw))
+        return raw, dims_for_raw(len(raw), self.screen_size)
 
     def rebuild(self, replacements: Dict[int, bytes]) -> bytes:
         """替换若干张图，重算内部偏移，尾部补 0 到原 total。"""

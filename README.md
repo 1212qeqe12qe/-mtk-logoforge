@@ -155,10 +155,11 @@ Windows 可直接双击 `run.bat`。
 
 1. 打开 `logo_a.img`；
 2. 左侧选 `logo1`，右侧选第 0 张（开机第一屏）；
-3. “替换所选图片”，导入 1272×2800 PNG；
-4. 需要全彩大图时勾选“扩容模式”，填写 logo 段总大小（例如 1 MB）；
-5. “构建镜像”；
-6. 用 `fastboot` 刷入。
+3. “替换所选图片”，导入与目标帧同分辨率的 PNG（本机型为 1272×2800）；
+4. 未知分辨率机型先勾选“手动分辨率”填写宽/高，再重新打开镜像；
+5. 需要全彩大图时勾选“扩容模式”，填写 logo 段总大小（例如 1 MB）；
+6. “构建镜像”；
+7. 用 `fastboot` 刷入。
 
 ### CLI
 
@@ -174,7 +175,21 @@ python -m logoforge.cli info logo_a.img
 
 # 检查证书摘要
 python -m logoforge.cli cert logo_a.img logo1
+
+# 未知分辨率机型：手动指定屏幕宽高
+python -m logoforge.cli info logo_a.img --resolution 1240x2772
+python -m logoforge.cli replace logo_a.img out.img logo1 0 my_logo.png --resolution 1240x2772
 ```
+
+### 其他分辨率机型
+
+工具内置 `1272×2800`、`1080×2412`、`54×74`、`42×42` 四种已知帧；未知长度不再自动猜宽度，避免把 `1240×2772` 误判成 `720×4774`。
+
+- GUI：勾选“手动分辨率”，填宽/高，重新打开镜像；
+- CLI：加 `--resolution 1240x2772`；
+- 手动分辨率只匹配 `宽×高×4` 的完整帧，电量切片等小图仍走已知表。
+
+同分辨率、同 6 段结构的 MTK 机型可以参考，但仍需确认分区名、显示路径和证书策略，并先刷 `logo_b` 验证。
 
 ### 刷入
 

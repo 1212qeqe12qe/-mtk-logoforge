@@ -11,7 +11,7 @@ from PIL import Image
 from . import auth
 from .container import (Segment, assert_only_payload_changed, parse_container,
                         patch_payload, relayout_container)
-from .imaging import (dims_for_raw, encode_image, fit_to_budget,
+from .imaging import (encode_image, fit_to_budget,
                       make_solid_frame, make_test_frame)
 from .logopayload import LogoPayload
 
@@ -39,18 +39,21 @@ class BuildReport:
 
 
 class LogoDocument:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes,
+                 screen_size: Optional[Tuple[int, int]] = None):
         self.data = data
+        self.screen_size = screen_size
         self.segments: List[Segment] = parse_container(data)
         self.payloads: Dict[int, LogoPayload] = {}
         for seg in self.segments:
             if seg.is_logo():
-                self.payloads[seg.index] = LogoPayload.parse(seg.payload)
+                self.payloads[seg.index] = LogoPayload.parse(seg.payload, screen_size)
 
     @classmethod
-    def open(cls, path: str) -> "LogoDocument":
+    def open(cls, path: str,
+             screen_size: Optional[Tuple[int, int]] = None) -> "LogoDocument":
         with open(path, "rb") as f:
-            return cls(f.read())
+            return cls(f.read(), screen_size)
 
     def logo_segments(self) -> List[Segment]:
         return [s for s in self.segments if s.is_logo()]
@@ -90,7 +93,7 @@ class LogoDocument:
             for i in range(payload.count):
                 if i == img_index:
                     continue
-                w, h = dims_for_raw(len(payload.decode(i)[0]))
+                _, (w, h) = payload.decode(i)
                 replacements[i] = encode_image(make_solid_frame((w, h)))[0]
             others = sum(len(v) for v in replacements.values())
             budget = payload.total - payload.data_offset - others
@@ -141,7 +144,7 @@ class LogoDocument:
             for i in range(payload.count):
                 if i == img_index:
                     continue
-                w, h = dims_for_raw(len(payload.decode(i)[0]))
+                _, (w, h) = payload.decode(i)
                 replacements[i] = encode_image(make_solid_frame((w, h)))[0]
             others = sum(len(v) for v in replacements.values())
         else:
@@ -191,7 +194,7 @@ class LogoDocument:
                 for i in range(payload.count):
                     if i == img_index:
                         continue
-                    w, h = dims_for_raw(len(payload.decode(i)[0]))
+                    _, (w, h) = payload.decode(i)
                     replacements[i] = encode_image(make_solid_frame((w, h)))[0]
                 budget = payload.total - payload.data_offset - sum(len(v) for v in replacements.values())
                 _, expected = payload.decode(img_index)
@@ -223,7 +226,7 @@ class LogoDocument:
                         raise ValueError(f"压缩后 {len(data)} 字节，超过预算 {budget} 字节")
                     img, data, colors, strategy = fit_to_budget(img, budget, denoise=denoise)
                 new_payload = cur.rebuild_inplace(img_index, data)
-                cur = LogoPayload.parse(new_payload)
+                cur = LogoPayload.parse(new_payload, self.screen_size)
                 reports.append(BuildReport(seg.name, img_index, len(data), budget, colors, strategy, []))
             built = patch_payload(built, seg, cur.raw)
 
@@ -258,12 +261,13 @@ class LogoDocument:
         return auth.analyze(seg.raw_header, seg.payload, cert2)
 
 
-def build_test_kit(data: bytes, out_dir: str) -> List[str]:
+def build_test_kit(data: bytes, out_dir: str,
+                   screen_size: Optional[Tuple[int, int]] = None) -> List[str]:
     """生成分级验证镜像：01 原样、02 logo1 测试图、03 logo2 测试图。
 
     任何一步都保持外层 512 字节头 / dsize / 偏移完全不变，只改 payload。
     """
-    doc = LogoDocument(data)
+    doc = LogoDocument(data, screen_size)
     os.makedirs(out_dir, exist_ok=True)
     written: List[str] = []
 
