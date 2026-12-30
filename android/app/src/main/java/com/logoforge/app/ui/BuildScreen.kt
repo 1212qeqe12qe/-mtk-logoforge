@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -540,6 +542,19 @@ private fun OptionsCard(state: UiState, vm: MainViewModel) {
             onCheckedChange = vm::setRelayout
         )
 
+        if (state.isRelayoutEligible && !state.relayout) {
+            val budget = state.frameInfo?.budget
+            if (budget != null && budget < 64 * 1024) {
+                Text(
+                    "当前帧原位预算只有 ${fmtBytes(budget)}，彩色图会被降成单色，想要彩色请打开扩容。",
+                    color = TextLo,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 4.dp)
+                )
+            }
+        }
+
         AnimatedVisibility(visible = state.relayout && state.isRelayoutEligible) {
             Column {
                 Spacer(Modifier.height(6.dp))
@@ -681,10 +696,63 @@ private fun BuildCard(state: UiState, vm: MainViewModel, onSave: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusLine("payload 之外字节未被改动", true)
             }
+            val lostColors = result.report.colors
+            if (lostColors != null && lostColors <= 8 && state.isRelayoutEligible && !state.relayout) {
+                Spacer(Modifier.height(12.dp))
+                DowngradeHint(
+                    colors = lostColors,
+                    budget = result.report.budget,
+                    onRetry = {
+                        vm.setRelayout(true)
+                        vm.build()
+                    }
+                )
+            }
             Spacer(Modifier.height(12.dp))
             SaveButton(onSave)
             Spacer(Modifier.height(12.dp))
             FastbootHint(state)
+        }
+    }
+}
+
+@Composable
+private fun DowngradeHint(colors: Int, budget: Int, onRetry: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ember.copy(alpha = 0.10f))
+            .border(1.dp, Ember.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = Ember,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text("已降色到 $colors 色，画面明显损失", color = Ember, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "原位预算只有 ${fmtBytes(budget)}，彩色图放不下。开启扩容模式（1 MB）可以保留全彩，" +
+                "代价是改写段结构、证书摘要失配。",
+            color = TextMid,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(EmberBrush)
+                .clickable(onClick = onRetry)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text("开启扩容并重试", color = Color(0xFF2A1204), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
