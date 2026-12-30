@@ -140,6 +140,24 @@ zlib stream 1
 - bootloader 下 `fastboot flash logo_a` / `logo_b` 可以正常写入；
 - `partition size: 0 / skip avb footer` 警告是正常的，实际写入成功。
 
+## Android 版（APK）
+
+`android/` 是原生 Kotlin + Jetpack Compose 移植版，UI 基于 Material 3 Expressive（androidx / GitHub 开源），逻辑与 Python 版对齐：
+
+- 解析六段容器、内层偏移表；帧缩略图按需解压，219 帧也不卡
+- 安全原位替换、腾空间、扩容重排、构建后差异审计
+- 自动降色（median cut）在手机端先抽行采样估算色数，避免反复全量压缩
+- 导出直接写入公共 `Download` 目录，文件名保持 `.img`（不走 SAF，避免被系统改成 `.bin`）
+
+```bash
+cd android
+./gradlew :app:assembleRelease
+```
+
+产物：`android/app/build/outputs/apk/release/app-release.apk`。
+
+使用流程：打开 `logo_a.img` → 选 `logo1` 第 0 帧 → 选 PNG → 开始锻造 → 保存到 Download → `fastboot flash logo_a <文件>`。
+
 ## 使用
 
 ### 安装
