@@ -72,7 +72,7 @@ fun AboutScreen() {
                             Text("开屏锻造 · Android", color = TextLo, fontSize = 11.5.sp)
                         }
                         Spacer(Modifier.weight(1f))
-                        Tag("v1.0.0")
+                        Tag("v1.0.1")
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
