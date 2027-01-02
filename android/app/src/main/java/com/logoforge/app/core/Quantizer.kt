@@ -20,12 +20,12 @@ object Quantizer {
 
     private class Box(var r0: Int, var r1: Int, var g0: Int, var g1: Int, var b0: Int, var b1: Int) {
         var count: Long = 0
+        var dead: Boolean = false
         fun volume(): Long = (r1 - r0 + 1).toLong() * (g1 - g0 + 1) * (b1 - b0 + 1)
-        fun splittable(): Boolean = count > 1 && volume() > 1
+        fun splittable(): Boolean = !dead && count > 1 && volume() > 1
     }
 
     fun build(src: ByteArray, pixels: Int, colors: Int): Palette {
-        val n = minOf(colors, 256)
         val hCount = IntArray(BINS)
         val hR = LongArray(BINS)
         val hG = LongArray(BINS)
@@ -33,11 +33,13 @@ object Quantizer {
 
         var i = 0
         var px = 0
+        var nonEmptyBins = 0
         while (px < pixels) {
             val b = src[i].toInt() and 0xFF
             val g = src[i + 1].toInt() and 0xFF
             val r = src[i + 2].toInt() and 0xFF
             val bin = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
+            if (hCount[bin] == 0) nonEmptyBins++
             hCount[bin]++
             hR[bin] += r.toLong()
             hG[bin] += g.toLong()
@@ -45,6 +47,9 @@ object Quantizer {
             i += 4
             px++
         }
+
+        // 实际颜色比目标色数还少时直接收敛，省掉大量无意义的切分与 LUT 计算
+        val n = minOf(colors, 256, maxOf(1, nonEmptyBins))
 
         val root = Box(0, 31, 0, 31, 0, 31)
         root.count = pixels.toLong()
@@ -63,7 +68,14 @@ object Quantizer {
                 }
             }
             val box = target ?: break
-            split(box, hCount)?.let { boxes.add(it) }
+            val high = split(box, hCount)
+            if (high == null) {
+                // 这个盒子已经切不动了（例如像素全压在轴的一端），标记后跳过，
+                // 否则 boxes 数量不增长会让外层 while 永远转下去。
+                box.dead = true
+            } else {
+                boxes.add(high)
+            }
         }
 
         val pr = IntArray(boxes.size)
@@ -170,8 +182,20 @@ object Quantizer {
             }
         }
         if (cut < 0) return null
-        val splitAt = lo + cut
-        if (splitAt >= hi) return null
+        var splitAt = lo + cut
+        if (splitAt >= hi) {
+            // 中位数正好压在轴末端（纯色块、色带贴边等），退回到末端左侧
+            // 最后一个非空位置，保证高盒至少有一个格子。
+            var alt = -1
+            for (k in hist.size - 2 downTo 0) {
+                if (hist[k] > 0) {
+                    alt = k
+                    break
+                }
+            }
+            if (alt < 0) return null
+            splitAt = lo + alt
+        }
 
         val lowBox: Box
         val highBox: Box

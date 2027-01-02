@@ -172,7 +172,7 @@ private fun HeroCard() {
                     Text("LogoForge", color = EmberSoft, fontSize = 24.sp, fontWeight = FontWeight.Black)
                     Text("开屏锻造 · MTK logo 分区", color = TextLo, fontSize = 11.5.sp)
                 }
-                Tag("v1.0")
+                Tag("v" + com.logoforge.app.BuildConfig.VERSION_NAME)
             }
             Spacer(Modifier.height(14.dp))
             Text(
